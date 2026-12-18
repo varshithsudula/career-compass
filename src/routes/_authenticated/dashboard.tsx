@@ -41,7 +41,9 @@ function Dashboard() {
   const missing = match ? match.result.skills.filter((s) => !s.matched) : [];
   const totalTasks = roadmap ? roadmap.plan.weeks.reduce((n, w) => n + w.tasks.length, 0) : 0;
   const progress = roadmap ? computeProgress(totalTasks, roadmap.completed_tasks.length) : 0;
-  const answered = interviews.flatMap((i) => i.items).filter((i) => i.feedback);
+  const questions = interviews.flatMap((i) => i.items);
+  const answered = questions.filter((i) => i.feedback);
+  const interviewProgress = computeProgress(questions.length, answered.length);
   const average =
     answered.length > 0
       ? (answered.reduce((n, i) => n + (i.feedback?.score ?? 0), 0) / answered.length).toFixed(1)
@@ -147,13 +149,18 @@ function Dashboard() {
                 {average}
                 <span className="text-lg font-medium text-muted-foreground"> / 10</span>
               </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Average across {answered.length} answered{" "}
-                {answered.length === 1 ? "question" : "questions"}
+              <p className="mt-1 text-sm text-muted-foreground">Average score of your evaluated answers</p>
+              <Progress value={interviewProgress} className="mt-3" aria-label="Interview progress" />
+              <p className="mt-2 text-sm text-muted-foreground">
+                {answered.length} of {questions.length} questions answered · {interviewProgress}%
               </p>
             </>
+          ) : questions.length > 0 ? (
+            <p className="text-sm text-muted-foreground">
+              0 of {questions.length} questions answered. No answers evaluated yet.
+            </p>
           ) : (
-            <p className="text-sm text-muted-foreground">No answers evaluated yet.</p>
+            <p className="text-sm text-muted-foreground">No interview started yet.</p>
           )}
         </Panel>
       </div>

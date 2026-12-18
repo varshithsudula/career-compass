@@ -72,12 +72,42 @@ export const InterviewQuestions = z.object({
   ),
 });
 
+export const RUBRIC = [
+  { key: "correctness", label: "Correctness" },
+  { key: "explanation", label: "Explanation" },
+  { key: "problem_solving", label: "Problem-solving approach" },
+  { key: "communication", label: "Communication" },
+] as const;
+
+const Criterion = z.object({ score: z.number(), comment: z.string() });
+export const Rubric = z.object({
+  correctness: Criterion,
+  explanation: Criterion,
+  problem_solving: Criterion,
+  communication: Criterion,
+});
+export type Rubric = z.infer<typeof Rubric>;
+
+/** What the AI returns for one answer. The overall score is computed in code from the rubric. */
+export const InterviewFeedbackAI = z.object({
+  rubric: Rubric,
+  verdict: z.string(),
+  strengths: z.array(z.string()),
+  weaknesses: z.array(z.string()),
+  suggestions: z.array(z.string()),
+  better_answer: z.string(),
+});
+
+/** Saved feedback. Answers evaluated before the rubric existed have no rubric and use `improvements`. */
 export const InterviewFeedback = z.object({
   score: z.number(),
   verdict: z.string(),
   strengths: z.array(z.string()),
-  improvements: z.array(z.string()),
+  weaknesses: z.array(z.string()).default([]),
+  suggestions: z.array(z.string()).default([]),
+  improvements: z.array(z.string()).default([]),
   better_answer: z.string(),
+  rubric: Rubric.nullable().default(null),
 });
 export type InterviewFeedback = z.infer<typeof InterviewFeedback>;
 

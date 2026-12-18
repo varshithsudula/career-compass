@@ -17,10 +17,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { startInterview, submitAnswer } from "@/lib/career.functions";
 import { idSearch, interviewsQuery, matchesQuery, profileQuery, shortDate } from "@/lib/queries";
-import type { InterviewItem } from "@/lib/schemas";
+import { RUBRIC, type InterviewItem } from "@/lib/schemas";
 
 export const Route = createFileRoute("/_authenticated/interview")({
   validateSearch: idSearch,
@@ -71,7 +72,7 @@ function InterviewPage() {
       <PageHeader
         step="Module 5"
         title="Mock interview"
-        text="Get questions written for your role, type your answers, and receive a score with feedback on each one."
+        text="Get questions written for your role, type your answers, and receive a score with feedback on each one. Each answer is scored on correctness, explanation, problem-solving approach and communication."
       />
 
       <Panel title="Start a new interview" className="mb-6">
@@ -119,6 +120,10 @@ function InterviewPage() {
             options={interviews.map((i) => ({ id: i.id, label: `${i.role} · ${shortDate(i.created_at)}` }))}
             onChange={(next) => void navigate({ to: ".", search: { id: next } })}
           />
+          <p className="text-sm text-muted-foreground">
+            {selected.items.filter((i) => i.feedback).length} of {selected.items.length} questions answered and
+            evaluated.
+          </p>
           {selected.items.map((item, index) => (
             <QuestionCard key={`${selected.id}-${index}`} interviewId={selected.id} index={index} item={item} />
           ))}
@@ -127,6 +132,23 @@ function InterviewPage() {
         <EmptyState title="No interview yet" text="Your questions and feedback will appear here." />
       )}
     </>
+  );
+}
+
+function FeedbackList({ title, tone, items }: { title: string; tone: string; items: string[] }) {
+  return (
+    <div>
+      <h3 className={`mb-1 text-sm font-bold ${tone}`}>{title}</h3>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">None noted.</p>
+      ) : (
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {items.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -184,29 +206,49 @@ function QuestionCard({ interviewId, index, item }: { interviewId: string; index
       {f && !editing ? (
         <div className="mt-5 space-y-4 border-t pt-5">
           <div className="flex items-center gap-4">
-            <p className="font-display text-4xl font-extrabold">
+            <p className="shrink-0 whitespace-nowrap font-display text-4xl font-extrabold">
               {f.score}
               <span className="text-base font-medium text-muted-foreground"> / 10</span>
             </p>
             <p className="text-sm">{f.verdict}</p>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          {f.rubric ? (
             <div>
-              <h3 className="mb-1 text-sm font-bold text-success">What worked</h3>
-              <ul className="list-disc space-y-1 pl-5 text-sm">
-                {f.strengths.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
+              <h3 className="mb-2 text-sm font-bold">Rubric</h3>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {RUBRIC.map(({ key, label }) => {
+                  const c = f.rubric?.[key];
+                  if (!c) return null;
+                  const value = Math.max(0, Math.min(10, c.score));
+                  return (
+                    <li key={key} className="rounded-xl border p-3">
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="font-semibold">{label}</span>
+                        <span className="font-display font-bold">{value} / 10</span>
+                      </div>
+                      <Progress value={value * 10} className="mt-2 h-1.5" aria-label={`${label} score`} />
+                      <p className="mt-2 text-xs text-muted-foreground">{c.comment}</p>
+                    </li>
+                  );
+                })}
               </ul>
+              <p className="mt-2 text-xs text-muted-foreground">
+                The overall score is the average of these four.
+              </p>
             </div>
-            <div>
-              <h3 className="mb-1 text-sm font-bold text-warning">How to improve</h3>
-              <ul className="list-disc space-y-1 pl-5 text-sm">
-                {f.improvements.map((s) => (
-                  <li key={s}>{s}</li>
-                ))}
-              </ul>
-            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              This answer was evaluated before the four-part rubric was added. Choose Try again to get a rubric score.
+            </p>
+          )}
+          <div className="grid gap-4 md:grid-cols-3">
+            <FeedbackList title="Strengths" tone="text-success" items={f.strengths} />
+            <FeedbackList title="Weaknesses" tone="text-destructive" items={f.weaknesses} />
+            <FeedbackList
+              title="Suggestions"
+              tone="text-warning"
+              items={f.suggestions.length > 0 ? f.suggestions : f.improvements}
+            />
           </div>
           <div>
             <h3 className="mb-1 text-sm font-bold">A stronger answer</h3>

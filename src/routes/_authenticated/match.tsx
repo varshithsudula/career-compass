@@ -24,6 +24,7 @@ import { matchJob } from "@/lib/career.functions";
 import { extractFileText } from "@/lib/pdf-text";
 import { idSearch, matchesQuery, resumesQuery, shortDate } from "@/lib/queries";
 import { IMPORTANCE_LABEL } from "@/lib/schemas";
+import { matchBreakdown } from "@/lib/scoring";
 
 export const Route = createFileRoute("/_authenticated/match")({
   validateSearch: idSearch,
@@ -79,6 +80,8 @@ function MatchPage() {
   }
 
   const selected = matches.find((m) => m.id === id) ?? matches[0];
+  const breakdown = selected ? matchBreakdown(selected.result.skills) : null;
+  const usedResume = selected ? resumes.find((r) => r.id === selected.resume_id) : undefined;
 
   return (
     <>
@@ -168,6 +171,10 @@ function MatchPage() {
               <div className="min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Match score</p>
                 <h2 className="text-2xl font-bold">{selected.job_title}</h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Calculated from your resume{usedResume ? ` “${usedResume.file_name}”` : ""} and the job description
+                  you entered on {shortDate(selected.created_at)}.
+                </p>
                 <p className="mt-2 text-sm leading-relaxed">{selected.result.summary}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button asChild>
@@ -182,6 +189,44 @@ function MatchPage() {
               </div>
             </div>
           </Panel>
+          {breakdown ? (
+            <Panel title="How this score is calculated">
+              <p className="text-sm text-muted-foreground">
+                We list every skill the job description asks for and check your resume for each one. A critical skill
+                is worth 3 points, an important one 2 and a nice-to-have 1. Your score is the points for the skills
+                your resume shows, divided by the points available.
+              </p>
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2 pr-3 font-semibold">Importance</th>
+                      <th className="py-2 pr-3 font-semibold">Points each</th>
+                      <th className="py-2 pr-3 font-semibold">Skills matched</th>
+                      <th className="py-2 font-semibold">Points</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {breakdown.levels.map((l) => (
+                      <tr key={l.importance} className="border-b last:border-0">
+                        <td className="py-2 pr-3 font-medium">{IMPORTANCE_LABEL[l.importance]}</td>
+                        <td className="py-2 pr-3">{l.weight}</td>
+                        <td className="py-2 pr-3">
+                          {l.matched} of {l.total}
+                        </td>
+                        <td className="py-2">
+                          {l.points} of {l.maxPoints}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-4 text-sm font-semibold">
+                {breakdown.points} ÷ {breakdown.maxPoints} points = {selected.score}%
+              </p>
+            </Panel>
+          ) : null}
           <div className="grid gap-4 md:grid-cols-2">
             <Panel title={`Matching skills (${selected.result.skills.filter((s) => s.matched).length})`}>
               <ul className="space-y-3">
@@ -205,7 +250,10 @@ function MatchPage() {
                   .map((s) => (
                     <li key={s.name} className="flex items-start gap-2 text-sm">
                       <X className="mt-0.5 size-4 shrink-0 text-destructive" />
-                      <span className="min-w-0 flex-1 font-semibold">{s.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold">{s.name}</span>{" "}
+                        <span className="text-muted-foreground">— not found in your resume</span>
+                      </span>
                       <Chip tone={s.importance === "critical" ? "bad" : s.importance === "important" ? "warn" : "default"}>
                         {IMPORTANCE_LABEL[s.importance]}
                       </Chip>

@@ -7,3 +7,12 @@
 - [x] Learning Roadmap: weekly plan, resources, progress tracking
 - [x] Mock Interview: role questions, typed answers, feedback
 - [x] Landing page and dashboard
+
+## Follow-up: make everything real, no redesign
+- [x] Report which features are functional vs static
+- [x] Interview: rubric (correctness, explanation, problem-solving approach, communication), strengths, weaknesses, suggestions
+- [x] Job match: explain how the score is calculated; show evidence
+- [x] Label the example card on the home page as an example
+- [x] Dashboard: interview progress from the same saved data
+- [x] Loading states on signed-in pages
+- [x] Check the whole flow in a browser as a signed-in user

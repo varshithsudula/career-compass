@@ -144,3 +144,11 @@ export function RouteNotFound() {
     </EmptyState>
   );
 }
+
+export function PagePending() {
+  return (
+    <div className="grid min-h-[40vh] place-items-center">
+      <Working text="Loading your data…" />
+    </div>
+  );
+}

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { computeMatchScore, computeProgress } from "@/lib/scoring";
+import {
+  computeInterviewScore,
+  computeMatchScore,
+  computeProgress,
+  matchBreakdown,
+} from "@/lib/scoring";
 
 describe("match score", () => {
   it("is 100 when every required skill is on the resume", () => {
@@ -42,5 +47,37 @@ describe("roadmap progress", () => {
     expect(computeProgress(8, 2)).toBe(25);
     expect(computeProgress(0, 0)).toBe(0);
     expect(computeProgress(4, 9)).toBe(100);
+  });
+});
+
+describe("match score breakdown", () => {
+  it("adds up to the same points the score uses", () => {
+    const skills = [
+      { importance: "critical", matched: true },
+      { importance: "critical", matched: false },
+      { importance: "important", matched: true },
+      { importance: "nice_to_have", matched: false },
+    ] as const;
+    const b = matchBreakdown([...skills]);
+    expect(b.points).toBe(5);
+    expect(b.maxPoints).toBe(9);
+    expect(computeMatchScore([...skills])).toBe(Math.round((5 / 9) * 100));
+  });
+});
+
+describe("interview answer score", () => {
+  const r = (a: number, b: number, c: number, d: number) => ({
+    correctness: { score: a },
+    explanation: { score: b },
+    problem_solving: { score: c },
+    communication: { score: d },
+  });
+  it("is the average of the four rubric criteria", () => {
+    expect(computeInterviewScore(r(8, 6, 7, 5))).toBe(6.5);
+    expect(computeInterviewScore(r(10, 10, 10, 10))).toBe(10);
+    expect(computeInterviewScore(r(0, 0, 0, 0))).toBe(0);
+  });
+  it("keeps each criterion within 0-10", () => {
+    expect(computeInterviewScore(r(14, 10, 10, -3))).toBe(7.5);
   });
 });

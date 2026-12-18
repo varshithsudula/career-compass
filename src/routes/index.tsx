@@ -74,9 +74,14 @@ function Landing() {
             </div>
           </div>
 
-          <div aria-hidden="true" className="relative">
+          <div className="relative">
             <div className="rounded-3xl bg-ink p-6 text-ink-foreground shadow-[var(--shadow-elegant)] sm:p-8">
-              <p className="text-xs uppercase tracking-[0.18em] opacity-60">Match score</p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs uppercase tracking-[0.18em] opacity-60">Match score</p>
+                <span className="rounded-full border border-ink-foreground/25 px-2 py-0.5 text-xs">
+                  Example, not real data
+                </span>
+              </div>
               <p className="mt-1 font-display text-lg font-bold">Junior Backend Developer</p>
               <div className="mt-6 flex items-end gap-3">
                 <span className="font-display text-8xl font-extrabold leading-none text-highlight">72</span>
@@ -102,6 +107,7 @@ function Landing() {
               </ul>
             </div>
             <div className="absolute -bottom-6 -left-4 hidden rounded-2xl border bg-card p-4 text-sm shadow-lg sm:block">
+              <p className="text-xs text-muted-foreground">Example</p>
               <p className="font-semibold">Week 1 · Docker basics</p>
               <p className="text-muted-foreground">3 of 4 tasks done</p>
             </div>

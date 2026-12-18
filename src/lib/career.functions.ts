@@ -5,14 +5,14 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { aiErrorMessage, askJson } from "./ai.server";
 import {
-  InterviewFeedback,
+  InterviewFeedbackAI,
   InterviewItems,
   InterviewQuestions,
   JobMatchAI,
   ResumeAnalysis,
   RoadmapPlan,
 } from "./schemas";
-import { computeMatchScore } from "./scoring";
+import { computeInterviewScore, computeMatchScore } from "./scoring";
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -200,15 +200,15 @@ export const submitAnswer = createServerFn({ method: "POST" })
       if (!item) return { ok: false, error: "That question no longer exists." };
       const feedback = await askJson({
         name: "answer_feedback",
-        schema: InterviewFeedback,
+        schema: InterviewFeedbackAI,
         instructions:
-          "You are an interviewer evaluating a candidate's written answer. Score it from 0 to 10 for correctness, depth, structure and relevance to the role. Give a one-sentence verdict, 1-3 strengths, 2-4 specific improvements, and a short model answer (4-7 sentences) showing how a strong candidate would respond.",
+          "You are an interviewer evaluating a candidate's written answer against a rubric. Score each criterion from 0 to 10 with a one-sentence comment that refers to what the candidate actually wrote: correctness (is it accurate and does it answer the question), explanation (depth and reasoning), problem_solving (the approach: structure, trade-offs, steps, examples), communication (clarity, organisation, concision). For a behavioral question, judge correctness as relevance and truthfulness to the question. Score an empty, off-topic or nonsense answer 0-2 on every criterion and say so. Then give a one-sentence verdict, 1-3 strengths (an empty list if there are none), 1-4 weaknesses, 2-4 concrete suggestions for the next attempt, and a short model answer (4-7 sentences).",
         input: `ROLE: ${interview.role}\nQUESTION (${item.kind}): ${item.question}\n\nCANDIDATE ANSWER:\n${data.answer}`,
       });
       items[data.index] = {
         ...item,
         answer: data.answer,
-        feedback: { ...feedback, score: Math.max(0, Math.min(10, Math.round(feedback.score))) },
+        feedback: { ...feedback, improvements: [], score: computeInterviewScore(feedback.rubric) },
       };
       const { error } = await context.supabase
         .from("interviews")
