@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- AI calls go through `askJson` in `src/lib/ai.server.ts` (Lovable AI Gateway, streamed, strict JSON schema from the zod schemas in `src/lib/schemas.ts`); why: one place for model, guard prompt and error mapping.
+- AI results are stored as JSON columns and re-parsed with the same zod schemas on read (`src/lib/queries.ts`); why: stored shape and UI stay in sync.
+- Writes that need AI are server functions in `src/lib/career.functions.ts` behind `requireSupabaseAuth`; plain reads and simple updates use the browser client under row-level security; why: keeps the key server-side without duplicating read endpoints.
+- PDF text is extracted in the browser (`src/lib/pdf-text.ts`, dynamic import of pdfjs-dist); why: the server runtime cannot run native PDF tools.
+- Numeric rules (match score, progress) are pure functions in `src/lib/scoring.ts` with tests in `src/test/`; why: scores must not depend on model output arithmetic.
