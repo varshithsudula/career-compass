@@ -36,4 +36,5 @@ use the editor.
 - Writes that need AI are server functions in `src/lib/career.functions.ts` behind `requireSupabaseAuth`; plain reads and simple updates use the browser client under row-level security; why: keeps the key server-side without duplicating read endpoints.
 - PDF text is extracted in the browser (`src/lib/pdf-text.ts`, dynamic import of pdfjs-dist); why: the server runtime cannot run native PDF tools.
 - Numeric rules (match score, progress) are pure functions in `src/lib/scoring.ts` with tests in `src/test/`; why: scores must not depend on model output arithmetic.
+- Job match: the AI classifies each job skill by requirement and evidence level (`JobMatchAI`, prompt in `src/lib/match-prompt.server.ts`); score and breakdown both come from `matchBreakdown`; `JobMatchStored` upgrades older saved rows on read; why: lists, table and score cannot disagree.
 - Interview feedback: the AI returns the four rubric scores (`InterviewFeedbackAI`); the overall score is computed by `computeInterviewScore`; saved feedback (`InterviewFeedback`) keeps optional legacy fields so older rows still parse; why: no model arithmetic, no broken history.

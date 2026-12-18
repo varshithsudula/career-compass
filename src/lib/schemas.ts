@@ -26,24 +26,58 @@ export const ResumeAnalysis = z.object({
 });
 export type ResumeAnalysis = z.infer<typeof ResumeAnalysis>;
 
-export const ImportanceEnum = z.enum(["critical", "important", "nice_to_have"]);
+export const RequirementEnum = z.enum(["required", "preferred", "learnable"]);
+export const EvidenceEnum = z.enum(["demonstrated", "project", "coursework", "not_found"]);
 
+const MatchSkill = z.object({
+  name: z.string(),
+  kind: z.enum(["technical", "soft"]),
+  requirement: RequirementEnum,
+  evidence_level: EvidenceEnum,
+  resume_section: z.string(),
+  evidence: z.string(),
+  advice: z.string(),
+});
+
+/** What the AI returns for a job match. The score is computed in code from `skills`. */
 export const JobMatchAI = z.object({
   summary: z.string(),
-  skills: z.array(
-    z.object({
-      name: z.string(),
-      kind: z.enum(["technical", "soft"]),
-      importance: ImportanceEnum,
-      matched: z.boolean(),
-      evidence: z.string(),
-      advice: z.string(),
-    }),
-  ),
+  skills: z.array(MatchSkill),
   improvement_areas: z.array(z.object({ area: z.string(), why: z.string() })),
   learn_first: z.array(z.string()),
 });
-export type JobMatchResult = z.infer<typeof JobMatchAI>;
+
+/** Matches saved before evidence levels existed used `importance` and `matched`; map them forward. */
+function upgradeLegacyMatch(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const result = value as Record<string, unknown>;
+  const skills = result["skills"];
+  if (!Array.isArray(skills)) return value;
+  return {
+    ...result,
+    skills: skills.map((skill: unknown) => {
+      if (typeof skill !== "object" || skill === null) return skill;
+      const s = skill as Record<string, unknown>;
+      if ("evidence_level" in s) return s;
+      const importance = s["importance"];
+      return {
+        ...s,
+        requirement:
+          importance === "critical" ? "required" : importance === "important" ? "preferred" : "learnable",
+        evidence_level: s["matched"] === true ? "demonstrated" : "not_found",
+        resume_section: "",
+      };
+    }),
+  };
+}
+
+/** A saved job match. `version` 1 = earlier found / not found method, 2 = evidence levels. */
+export const JobMatchStored = z.preprocess(
+  upgradeLegacyMatch,
+  JobMatchAI.extend({ version: z.number().default(1) }),
+);
+export type JobMatchResult = z.infer<typeof JobMatchStored>;
+export const MATCH_VERSION = 2;
 
 export const RoadmapPlan = z.object({
   title: z.string(),
@@ -121,8 +155,15 @@ export const InterviewItems = z.array(
 );
 export type InterviewItem = z.infer<typeof InterviewItems>[number];
 
-export const IMPORTANCE_LABEL = {
-  critical: "Critical",
-  important: "Important",
-  nice_to_have: "Nice to have",
+export const REQUIREMENT_LABEL = {
+  required: "Required",
+  preferred: "Preferred",
+  learnable: "Can be learned on the job",
+} as const;
+
+export const EVIDENCE_LABEL = {
+  demonstrated: "Explicitly demonstrated",
+  project: "Supported by project evidence",
+  coursework: "Coursework or theory",
+  not_found: "Not found in resume",
 } as const;

@@ -1,47 +1,58 @@
-export type Importance = "critical" | "important" | "nice_to_have";
+export type Requirement = "required" | "preferred" | "learnable";
+export type EvidenceLevel = "demonstrated" | "project" | "coursework" | "not_found";
 
-export const IMPORTANCE_WEIGHT: Record<Importance, number> = {
-  critical: 3,
-  important: 2,
-  nice_to_have: 1,
+/** Points a job skill is worth: required 3, preferred 2, can be learned on the job 1. */
+export const REQUIREMENT_WEIGHT: Record<Requirement, number> = {
+  required: 3,
+  preferred: 2,
+  learnable: 1,
 };
 
 /**
- * Match score, 0-100: the weighted share of the job's skills found in the resume.
- * A critical skill counts 3, an important one 2, a nice-to-have 1.
+ * Share of a skill's points earned, in tenths: explicitly demonstrated 100%,
+ * supported by project evidence 80%, coursework or theory 50%, not found 0%.
  */
-export function computeMatchScore(skills: { importance: Importance; matched: boolean }[]): number {
-  let total = 0;
-  let matched = 0;
-  for (const skill of skills) {
-    const weight = IMPORTANCE_WEIGHT[skill.importance];
-    total += weight;
-    if (skill.matched) matched += weight;
-  }
-  if (total === 0) return 0;
-  return Math.round((matched / total) * 100);
-}
+export const EVIDENCE_CREDIT_TENTHS: Record<EvidenceLevel, number> = {
+  demonstrated: 10,
+  project: 8,
+  coursework: 5,
+  not_found: 0,
+};
 
-/** Per-importance breakdown behind the match score, for showing how it was calculated. */
-export function matchBreakdown(skills: { importance: Importance; matched: boolean }[]) {
-  const levels = (["critical", "important", "nice_to_have"] as const).map((importance) => {
-    const group = skills.filter((s) => s.importance === importance);
-    const matched = group.filter((s) => s.matched).length;
-    const weight = IMPORTANCE_WEIGHT[importance];
+type ScoredSkill = { requirement: Requirement; evidence_level: EvidenceLevel };
+
+/** Per-category breakdown behind the match score. Points are exact to one decimal. */
+export function matchBreakdown(skills: ScoredSkill[]) {
+  const levels = (["required", "preferred", "learnable"] as const).map((requirement) => {
+    const group = skills.filter((s) => s.requirement === requirement);
+    const weight = REQUIREMENT_WEIGHT[requirement];
+    const count = (level: EvidenceLevel) => group.filter((s) => s.evidence_level === level).length;
+    const tenths = group.reduce((n, s) => n + weight * EVIDENCE_CREDIT_TENTHS[s.evidence_level], 0);
     return {
-      importance,
+      requirement,
       weight,
-      matched,
       total: group.length,
-      points: matched * weight,
+      demonstrated: count("demonstrated"),
+      project: count("project"),
+      coursework: count("coursework"),
+      notFound: count("not_found"),
+      points: tenths / 10,
       maxPoints: group.length * weight,
     };
   });
+  const tenths = levels.reduce((n, l) => n + Math.round(l.points * 10), 0);
   return {
     levels,
-    points: levels.reduce((n, l) => n + l.points, 0),
+    points: tenths / 10,
     maxPoints: levels.reduce((n, l) => n + l.maxPoints, 0),
   };
+}
+
+/** Match score, 0-100: points earned divided by points available, from the same breakdown the page shows. */
+export function computeMatchScore(skills: ScoredSkill[]): number {
+  const { points, maxPoints } = matchBreakdown(skills);
+  if (maxPoints === 0) return 0;
+  return Math.round((points / maxPoints) * 100);
 }
 
 /**

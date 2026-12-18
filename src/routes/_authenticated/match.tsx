@@ -20,10 +20,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { matchJob } from "@/lib/career.functions";
+import { matchJob, reanalyzeMatch } from "@/lib/career.functions";
 import { extractFileText } from "@/lib/pdf-text";
 import { idSearch, matchesQuery, resumesQuery, shortDate } from "@/lib/queries";
-import { IMPORTANCE_LABEL } from "@/lib/schemas";
+import { EVIDENCE_LABEL, MATCH_VERSION, REQUIREMENT_LABEL } from "@/lib/schemas";
 import { matchBreakdown } from "@/lib/scoring";
 
 export const Route = createFileRoute("/_authenticated/match")({
@@ -43,6 +43,19 @@ function MatchPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const match = useServerFn(matchJob);
+  const reanalyze = useServerFn(reanalyzeMatch);
+
+  const redo = useMutation({
+    mutationFn: async (matchId: string) => {
+      const result = await reanalyze({ data: { matchId } });
+      if (!result.ok) throw new Error(result.error);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["matches"] });
+      toast.success("The match was analyzed again and the score recalculated.");
+    },
+    onError: (error) => toast.error(error.message),
+  });
 
   const [resumeId, setResumeId] = useState(resumes[0]?.id ?? "");
   const [jobTitle, setJobTitle] = useState("");
@@ -185,35 +198,55 @@ function MatchPage() {
                   <Button asChild variant="outline">
                     <Link to="/roadmap">Build a roadmap</Link>
                   </Button>
+                  <Button variant="outline" onClick={() => redo.mutate(selected.id)} disabled={redo.isPending}>
+                    Re-analyze
+                  </Button>
                 </div>
+                {redo.isPending ? (
+                  <div className="mt-3">
+                    <Working text="Analyzing again — up to a minute." />
+                  </div>
+                ) : null}
               </div>
             </div>
           </Panel>
+          {selected.result.version < MATCH_VERSION ? (
+            <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm">
+              This match was analyzed with the earlier method, which only recorded found or not found. Choose
+              Re-analyze to classify each skill by the kind of evidence in your resume and recalculate the score.
+            </p>
+          ) : null}
           {breakdown ? (
             <Panel title="How this score is calculated">
               <p className="text-sm text-muted-foreground">
-                We list every skill the job description asks for and check your resume for each one. A critical skill
-                is worth 3 points, an important one 2 and a nice-to-have 1. Your score is the points for the skills
-                your resume shows, divided by the points available.
+                We list every skill the job description asks for and look for it in every section of your resume. A
+                required skill is worth 3 points, a preferred one 2, and one that can be learned on the job 1. A skill
+                your resume explicitly demonstrates earns all of its points, one supported by project evidence 80%,
+                one mentioned only as coursework or theory 50%, and one not found in the resume 0. Your score is the
+                points earned divided by the points available.
               </p>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[420px] text-sm">
+                <table className="w-full min-w-[640px] text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                      <th className="py-2 pr-3 font-semibold">Importance</th>
+                      <th className="py-2 pr-3 font-semibold">Category</th>
                       <th className="py-2 pr-3 font-semibold">Points each</th>
-                      <th className="py-2 pr-3 font-semibold">Skills matched</th>
+                      <th className="py-2 pr-3 font-semibold">Demonstrated</th>
+                      <th className="py-2 pr-3 font-semibold">Project evidence</th>
+                      <th className="py-2 pr-3 font-semibold">Coursework</th>
+                      <th className="py-2 pr-3 font-semibold">Not found</th>
                       <th className="py-2 font-semibold">Points</th>
                     </tr>
                   </thead>
                   <tbody>
                     {breakdown.levels.map((l) => (
-                      <tr key={l.importance} className="border-b last:border-0">
-                        <td className="py-2 pr-3 font-medium">{IMPORTANCE_LABEL[l.importance]}</td>
+                      <tr key={l.requirement} className="border-b last:border-0">
+                        <td className="py-2 pr-3 font-medium">{REQUIREMENT_LABEL[l.requirement]}</td>
                         <td className="py-2 pr-3">{l.weight}</td>
-                        <td className="py-2 pr-3">
-                          {l.matched} of {l.total}
-                        </td>
+                        <td className="py-2 pr-3">{l.demonstrated}</td>
+                        <td className="py-2 pr-3">{l.project}</td>
+                        <td className="py-2 pr-3">{l.coursework}</td>
+                        <td className="py-2 pr-3">{l.notFound}</td>
                         <td className="py-2">
                           {l.points} of {l.maxPoints}
                         </td>
@@ -227,44 +260,61 @@ function MatchPage() {
               </p>
             </Panel>
           ) : null}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Panel title={`Matching skills (${selected.result.skills.filter((s) => s.matched).length})`}>
-              <ul className="space-y-3">
-                {selected.result.skills
-                  .filter((s) => s.matched)
-                  .map((s) => (
-                    <li key={s.name} className="flex gap-2 text-sm">
-                      <Check className="mt-0.5 size-4 shrink-0 text-success" />
-                      <span>
-                        <span className="font-semibold">{s.name}</span>{" "}
-                        <span className="text-muted-foreground">— {s.evidence}</span>
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-            </Panel>
-            <Panel title={`Missing skills (${selected.result.skills.filter((s) => !s.matched).length})`}>
-              <ul className="space-y-3">
-                {selected.result.skills
-                  .filter((s) => !s.matched)
-                  .map((s) => (
+          {(["required", "preferred", "learnable"] as const).map((requirement) => {
+            const skills = selected.result.skills.filter((s) => s.requirement === requirement);
+            if (skills.length === 0) return null;
+            const found = skills.filter((s) => s.evidence_level !== "not_found");
+            const title =
+              requirement === "required"
+                ? "Required skills"
+                : requirement === "preferred"
+                  ? "Preferred skills"
+                  : "Skills that can be learned on the job";
+            return (
+              <Panel key={requirement} title={`${title} · ${found.length} of ${skills.length} found in your resume`}>
+                <ul className="space-y-3">
+                  {[...found, ...skills.filter((s) => s.evidence_level === "not_found")].map((s) => (
                     <li key={s.name} className="flex items-start gap-2 text-sm">
-                      <X className="mt-0.5 size-4 shrink-0 text-destructive" />
+                      {s.evidence_level === "not_found" ? (
+                        <X className="mt-0.5 size-4 shrink-0 text-destructive" />
+                      ) : (
+                        <Check className="mt-0.5 size-4 shrink-0 text-success" />
+                      )}
                       <span className="min-w-0 flex-1">
-                        <span className="font-semibold">{s.name}</span>{" "}
-                        <span className="text-muted-foreground">— not found in your resume</span>
+                        <span className="font-semibold">{s.name}</span>
+                        {s.evidence_level === "not_found" ? null : (
+                          <span className="block text-muted-foreground">
+                            {s.resume_section ? <span className="font-medium">{s.resume_section}: </span> : null}
+                            {s.evidence}
+                          </span>
+                        )}
                       </span>
-                      <Chip tone={s.importance === "critical" ? "bad" : s.importance === "important" ? "warn" : "default"}>
-                        {IMPORTANCE_LABEL[s.importance]}
+                      <Chip
+                        tone={
+                          s.evidence_level === "demonstrated"
+                            ? "good"
+                            : s.evidence_level === "project"
+                              ? "default"
+                              : s.evidence_level === "coursework"
+                                ? "warn"
+                                : "bad"
+                        }
+                      >
+                        {EVIDENCE_LABEL[s.evidence_level]}
                       </Chip>
                     </li>
                   ))}
-              </ul>
-            </Panel>
-          </div>
+                </ul>
+              </Panel>
+            );
+          })}
+          <p className="text-sm text-muted-foreground">
+            “Not found in resume” means your resume doesn’t mention the skill — not that you don’t have it. If you do,
+            add it to your resume, analyze the resume again and run a new match.
+          </p>
         </div>
       ) : resumes.length > 0 ? (
-        <EmptyState title="No match yet" text="Your score, matching skills and missing skills will appear here." />
+        <EmptyState title="No match yet" text="Your score and the evidence for each skill will appear here." />
       ) : null}
     </>
   );

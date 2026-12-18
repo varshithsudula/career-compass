@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 
-import { InterviewItems, JobMatchAI, ResumeAnalysis, RoadmapPlan } from "./schemas";
+import { InterviewItems, JobMatchStored, ResumeAnalysis, RoadmapPlan } from "./schemas";
 
 export const sessionQuery = queryOptions({
   queryKey: ["session"],
@@ -48,7 +48,7 @@ export const matchesQuery = queryOptions({
       .order("created_at", { ascending: false })
       .limit(30);
     if (error) throw error;
-    return data.map((row) => ({ ...row, result: JobMatchAI.parse(row.result) }));
+    return data.map((row) => ({ ...row, result: JobMatchStored.parse(row.result) }));
   },
 });
 

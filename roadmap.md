@@ -16,3 +16,8 @@
 - [x] Dashboard: interview progress from the same saved data
 - [x] Loading states on signed-in pages
 - [x] Check the whole flow in a browser as a signed-in user
+
+## Follow-up: better matching
+- [x] Classify skills by evidence level and by required / preferred / learnable
+- [x] Score, breakdown and lists from one calculation; evidence with resume section
+- [x] Re-analyze button for matches saved with the earlier method

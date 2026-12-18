@@ -4,11 +4,14 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 import { aiErrorMessage, askJson } from "./ai.server";
+import { MATCH_INSTRUCTIONS } from "./match-prompt.server";
 import {
   InterviewFeedbackAI,
   InterviewItems,
   InterviewQuestions,
   JobMatchAI,
+  JobMatchStored,
+  MATCH_VERSION,
   ResumeAnalysis,
   RoadmapPlan,
 } from "./schemas";
@@ -50,6 +53,23 @@ export const analyzeResume = createServerFn({ method: "POST" })
     }
   });
 
+async function runMatch(jobTitle: string, jobDescription: string, resumeText: string) {
+  const result = await askJson({
+    name: "job_match",
+    schema: JobMatchAI,
+    instructions: MATCH_INSTRUCTIONS,
+    input: `JOB TITLE: ${jobTitle}\n\nJOB DESCRIPTION:\n${clip(jobDescription, 12000)}\n\nRESUME:\n${clip(resumeText, 20000)}`,
+  });
+  // "not_found" skills carry no evidence, so the lists can never show evidence for an unscored skill.
+  const skills = result.skills.map((s) =>
+    s.evidence_level === "not_found" ? { ...s, resume_section: "", evidence: "" } : s,
+  );
+  return {
+    score: computeMatchScore(skills),
+    result: { ...result, skills, version: MATCH_VERSION },
+  };
+}
+
 export const matchJob = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
@@ -73,26 +93,50 @@ export const matchJob = createServerFn({ method: "POST" })
         .eq("id", data.resumeId)
         .single();
       if (readError) throw readError;
-      const result = await askJson({
-        name: "job_match",
-        schema: JobMatchAI,
-        instructions:
-          "You compare a resume with a job description. List every skill the job asks for (technical and soft, 8-20 items). For each: importance to this job (critical, important or nice_to_have), whether the resume clearly shows it (matched), the evidence from the resume in one short sentence (empty when not matched), and one sentence of advice on how to gain or better show it. Then give a 2-3 sentence summary of the fit, 3-5 areas requiring improvement with the reason, and learn_first: the missing skills in the order the candidate should learn them, most valuable first.",
-        input: `JOB TITLE: ${data.jobTitle}\n\nJOB DESCRIPTION:\n${clip(data.jobDescription, 12000)}\n\nRESUME:\n${clip(resume.raw_text, 20000)}`,
-      });
+      const { score, result } = await runMatch(data.jobTitle, data.jobDescription, resume.raw_text);
       const { data: row, error } = await context.supabase
         .from("job_matches")
         .insert({
           resume_id: data.resumeId,
           job_title: data.jobTitle,
           job_description: data.jobDescription,
-          score: computeMatchScore(result.skills),
+          score,
           result,
         })
         .select("id")
         .single();
       if (error) throw error;
       return { ok: true, id: row.id };
+    } catch (error) {
+      return fail(error);
+    }
+  });
+
+/** Runs the analysis again for a saved match, with the same resume and job description. */
+export const reanalyzeMatch = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ matchId: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }): Promise<SaveResult> => {
+    try {
+      const { data: match, error: readError } = await context.supabase
+        .from("job_matches")
+        .select("resume_id, job_title, job_description")
+        .eq("id", data.matchId)
+        .single();
+      if (readError) throw readError;
+      const { data: resume, error: resumeError } = await context.supabase
+        .from("resumes")
+        .select("raw_text")
+        .eq("id", match.resume_id)
+        .single();
+      if (resumeError) throw resumeError;
+      const { score, result } = await runMatch(match.job_title, match.job_description, resume.raw_text);
+      const { error } = await context.supabase
+        .from("job_matches")
+        .update({ score, result })
+        .eq("id", data.matchId);
+      if (error) throw error;
+      return { ok: true, id: data.matchId };
     } catch (error) {
       return fail(error);
     }
@@ -111,16 +155,19 @@ export const generateRoadmap = createServerFn({ method: "POST" })
         .eq("id", data.jobMatchId)
         .single();
       if (readError) throw readError;
-      const result = JobMatchAI.parse(match.result);
+      const result = JobMatchStored.parse(match.result);
       const missing = result.skills
-        .filter((s) => !s.matched)
-        .map((s) => `${s.name} (${s.importance})`);
-      const have = result.skills.filter((s) => s.matched).map((s) => s.name);
+        .filter((s) => s.evidence_level === "not_found")
+        .map((s) => `${s.name} (${s.requirement})`);
+      const theory = result.skills.filter((s) => s.evidence_level === "coursework").map((s) => s.name);
+      const have = result.skills
+        .filter((s) => s.evidence_level === "demonstrated" || s.evidence_level === "project")
+        .map((s) => s.name);
       const plan = await askJson({
         name: "learning_roadmap",
         schema: RoadmapPlan,
         instructions: `You build a learning roadmap of exactly ${data.weeks} weeks, numbered from 1, that closes the candidate's skill gaps for the target job. Start with the most important gaps. Each week has one focus, 3-5 topics, one small hands-on project, 3-5 concrete tasks the learner can tick off, and 2-4 well-known resources. For each resource give its real title and provider (for example "freeCodeCamp", "MDN", "Coursera", the official docs); do not write web addresses.`,
-        input: `TARGET JOB: ${match.job_title}\nSKILLS TO LEARN: ${missing.join(", ") || "none listed; deepen the existing skills"}\nLEARN FIRST: ${result.learn_first.join(", ")}\nALREADY HAS: ${have.join(", ")}`,
+        input: `TARGET JOB: ${match.job_title}\nSKILLS TO LEARN: ${missing.join(", ") || "none listed; deepen the existing skills"}\nKNOWN ONLY FROM COURSEWORK, NEEDS HANDS-ON PRACTICE: ${theory.join(", ") || "none"}\nLEARN FIRST: ${result.learn_first.join(", ")}\nALREADY HAS: ${have.join(", ")}`,
       });
       const { data: row, error } = await context.supabase
         .from("roadmaps")

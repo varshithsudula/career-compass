@@ -5,40 +5,49 @@ import {
   computeMatchScore,
   computeProgress,
   matchBreakdown,
+  type EvidenceLevel,
+  type Requirement,
 } from "@/lib/scoring";
 
+const skill = (requirement: Requirement, evidence_level: EvidenceLevel) => ({ requirement, evidence_level });
+
 describe("match score", () => {
-  it("is 100 when every required skill is on the resume", () => {
-    expect(
-      computeMatchScore([
-        { importance: "critical", matched: true },
-        { importance: "nice_to_have", matched: true },
-      ]),
-    ).toBe(100);
+  it("is 100 when every skill is explicitly demonstrated", () => {
+    expect(computeMatchScore([skill("required", "demonstrated"), skill("learnable", "demonstrated")])).toBe(100);
   });
 
-  it("is 0 when nothing matches or the job lists no skills", () => {
-    expect(computeMatchScore([{ importance: "critical", matched: false }])).toBe(0);
+  it("is 0 when nothing is found or the job lists no skills", () => {
+    expect(computeMatchScore([skill("required", "not_found")])).toBe(0);
     expect(computeMatchScore([])).toBe(0);
   });
 
-  it("weighs a critical skill three times a nice-to-have", () => {
-    // matched: critical (3) of critical 3 + important 2 + nice 1 = 3/6
+  it("weighs required 3, preferred 2 and learn-on-the-job 1", () => {
+    // 3 of 6 points
     expect(
       computeMatchScore([
-        { importance: "critical", matched: true },
-        { importance: "important", matched: false },
-        { importance: "nice_to_have", matched: false },
+        skill("required", "demonstrated"),
+        skill("preferred", "not_found"),
+        skill("learnable", "not_found"),
       ]),
     ).toBe(50);
-    // matched: nice (1) of 6
+    // 1 of 6 points
     expect(
       computeMatchScore([
-        { importance: "critical", matched: false },
-        { importance: "important", matched: false },
-        { importance: "nice_to_have", matched: true },
+        skill("required", "not_found"),
+        skill("preferred", "not_found"),
+        skill("learnable", "demonstrated"),
       ]),
     ).toBe(17);
+  });
+
+  it("gives project evidence 80% and coursework 50% of a skill's points", () => {
+    expect(computeMatchScore([skill("required", "project")])).toBe(80);
+    expect(computeMatchScore([skill("required", "coursework")])).toBe(50);
+  });
+
+  it("does not score a coursework-only skill as not found", () => {
+    // DBMS listed as a core subject still earns credit
+    expect(computeMatchScore([skill("required", "coursework"), skill("required", "not_found")])).toBe(25);
   });
 });
 
@@ -51,17 +60,22 @@ describe("roadmap progress", () => {
 });
 
 describe("match score breakdown", () => {
-  it("adds up to the same points the score uses", () => {
+  it("adds up to the same points and skill counts the score uses", () => {
     const skills = [
-      { importance: "critical", matched: true },
-      { importance: "critical", matched: false },
-      { importance: "important", matched: true },
-      { importance: "nice_to_have", matched: false },
-    ] as const;
-    const b = matchBreakdown([...skills]);
-    expect(b.points).toBe(5);
-    expect(b.maxPoints).toBe(9);
-    expect(computeMatchScore([...skills])).toBe(Math.round((5 / 9) * 100));
+      skill("required", "demonstrated"), // 3
+      skill("required", "project"), // 2.4
+      skill("required", "not_found"), // 0
+      skill("preferred", "coursework"), // 1
+      skill("learnable", "not_found"), // 0
+    ];
+    const b = matchBreakdown(skills);
+    expect(b.points).toBe(6.4);
+    expect(b.maxPoints).toBe(12);
+    expect(b.levels.reduce((n, l) => n + l.points, 0)).toBeCloseTo(b.points, 5);
+    expect(b.levels.reduce((n, l) => n + l.demonstrated + l.project + l.coursework + l.notFound, 0)).toBe(
+      skills.length,
+    );
+    expect(computeMatchScore(skills)).toBe(53);
   });
 });
 

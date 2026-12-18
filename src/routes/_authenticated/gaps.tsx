@@ -12,7 +12,7 @@ import {
 } from "@/components/app-bits";
 import { Button } from "@/components/ui/button";
 import { idSearch, matchesQuery, shortDate } from "@/lib/queries";
-import { IMPORTANCE_LABEL } from "@/lib/schemas";
+import { REQUIREMENT_LABEL } from "@/lib/schemas";
 
 export const Route = createFileRoute("/_authenticated/gaps")({
   validateSearch: idSearch,
@@ -23,20 +23,21 @@ export const Route = createFileRoute("/_authenticated/gaps")({
   notFoundComponent: RouteNotFound,
 });
 
-const ORDER = ["critical", "important", "nice_to_have"] as const;
+const ORDER = ["required", "preferred", "learnable"] as const;
 
 function GapsPage() {
   const { data: matches } = useSuspenseQuery(matchesQuery);
   const { id } = Route.useSearch();
   const navigate = Route.useNavigate();
   const selected = matches.find((m) => m.id === id) ?? matches[0];
+  const theory = selected ? selected.result.skills.filter((s) => s.evidence_level === "coursework") : [];
 
   return (
     <>
       <PageHeader
         step="Module 3"
         title="Skill gap analyzer"
-        text="The skills this job wants that your resume doesn't show yet, sorted by how much they matter."
+        text="The skills this job asks for that your resume doesn't show yet, grouped into required, preferred and learnable on the job."
       />
       {!selected ? (
         <EmptyState title="Match a job first" text="Skill gaps come from comparing your resume with a job description.">
@@ -60,7 +61,7 @@ function GapsPage() {
 
           <Panel title="Learn these first">
             {selected.result.learn_first.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No missing skills — you cover everything this job lists.</p>
+              <p className="text-sm text-muted-foreground">Nothing to prioritise — your resume shows every skill this job lists.</p>
             ) : (
               <ol className="space-y-2">
                 {selected.result.learn_first.map((skill, i) => (
@@ -76,10 +77,12 @@ function GapsPage() {
           </Panel>
 
           {ORDER.map((level) => {
-            const skills = selected.result.skills.filter((s) => !s.matched && s.importance === level);
+            const skills = selected.result.skills.filter(
+              (s) => s.evidence_level === "not_found" && s.requirement === level,
+            );
             if (skills.length === 0) return null;
             return (
-              <Panel key={level} title={`${IMPORTANCE_LABEL[level]} · ${skills.length} missing`}>
+              <Panel key={level} title={`${REQUIREMENT_LABEL[level]} · ${skills.length} not found in your resume`}>
                 <ul className="divide-y">
                   {skills.map((s) => (
                     <li key={s.name} className="py-3 first:pt-0 last:pb-0">
@@ -96,6 +99,30 @@ function GapsPage() {
               </Panel>
             );
           })}
+
+          {theory.length > 0 ? (
+            <Panel title={`Shown only as coursework or theory · ${theory.length}`}>
+              <ul className="divide-y">
+                {theory.map((s) => (
+                  <li key={s.name} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold">{s.name}</span>
+                      <Chip tone="warn">{REQUIREMENT_LABEL[s.requirement]}</Chip>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {s.resume_section ? `${s.resume_section}: ` : ""}
+                      {s.evidence}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">{s.advice}</p>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
+          <p className="text-sm text-muted-foreground">
+            “Not found in your resume” means the resume doesn’t mention the skill — not that you don’t have it.
+          </p>
 
           <Panel title="Areas requiring improvement">
             <ul className="space-y-3">

@@ -38,7 +38,7 @@ function Dashboard() {
 
   const match = matches[0];
   const roadmap = roadmaps[0];
-  const missing = match ? match.result.skills.filter((s) => !s.matched) : [];
+  const missing = match ? match.result.skills.filter((s) => s.evidence_level === "not_found") : [];
   const totalTasks = roadmap ? roadmap.plan.weeks.reduce((n, w) => n + w.tasks.length, 0) : 0;
   const progress = roadmap ? computeProgress(totalTasks, roadmap.completed_tasks.length) : 0;
   const questions = interviews.flatMap((i) => i.items);
@@ -111,8 +111,7 @@ function Dashboard() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{match.job_title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {missing.length} missing {missing.length === 1 ? "skill" : "skills"} out of{" "}
-                  {match.result.skills.length}
+                  {missing.length} of {match.result.skills.length} skills not found in your resume
                 </p>
                 <Button asChild variant="outline" size="sm" className="mt-3">
                   <Link to="/gaps" search={{ id: match.id }}>
