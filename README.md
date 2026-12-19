@@ -1,5 +1,7 @@
 # Career Compass
 
+🔗 **Live demo: https://learn-match-launch.lovable.app**
+
 AI-Powered Career Intelligence Platform
 
 My top recommendation
