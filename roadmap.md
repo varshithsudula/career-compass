@@ -21,3 +21,9 @@
 - [x] Classify skills by evidence level and by required / preferred / learnable
 - [x] Score, breakdown and lists from one calculation; evidence with resume section
 - [x] Re-analyze button for matches saved with the earlier method
+
+## Follow-up: combined improvements
+- [x] Matching: competencies, four areas, no double-counting, required coverage and evidence quality
+- [x] Left sidebar on desktop, compact on tablet, drawer on mobile; no sideways scrolling
+- [x] Test matching numbers, every link, three screen sizes, saved data intact
+- [ ] Re-analyze on a saved match: could not be run, the AI credits ran out (waits on credits being added)

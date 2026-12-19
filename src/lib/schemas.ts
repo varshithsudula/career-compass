@@ -29,9 +29,12 @@ export type ResumeAnalysis = z.infer<typeof ResumeAnalysis>;
 export const RequirementEnum = z.enum(["required", "preferred", "learnable"]);
 export const EvidenceEnum = z.enum(["demonstrated", "project", "coursework", "not_found"]);
 
+export const AreaEnum = z.enum(["technical", "fundamentals", "practical", "professional"]);
+
 const MatchSkill = z.object({
   name: z.string(),
-  kind: z.enum(["technical", "soft"]),
+  competency: z.string(),
+  area: AreaEnum,
   requirement: RequirementEnum,
   evidence_level: EvidenceEnum,
   resume_section: z.string(),
@@ -47,7 +50,10 @@ export const JobMatchAI = z.object({
   learn_first: z.array(z.string()),
 });
 
-/** Matches saved before evidence levels existed used `importance` and `matched`; map them forward. */
+/**
+ * Maps earlier saved matches forward. Version 1 used `importance` and `matched`; versions 1 and 2
+ * had no competencies, so each skill becomes a competency of its own and keeps its saved score.
+ */
 function upgradeLegacyMatch(value: unknown): unknown {
   if (typeof value !== "object" || value === null) return value;
   const result = value as Record<string, unknown>;
@@ -57,27 +63,32 @@ function upgradeLegacyMatch(value: unknown): unknown {
     ...result,
     skills: skills.map((skill: unknown) => {
       if (typeof skill !== "object" || skill === null) return skill;
-      const s = skill as Record<string, unknown>;
-      if ("evidence_level" in s) return s;
-      const importance = s["importance"];
-      return {
-        ...s,
-        requirement:
-          importance === "critical" ? "required" : importance === "important" ? "preferred" : "learnable",
-        evidence_level: s["matched"] === true ? "demonstrated" : "not_found",
-        resume_section: "",
-      };
+      let s = skill as Record<string, unknown>;
+      if (!("evidence_level" in s)) {
+        const importance = s["importance"];
+        s = {
+          ...s,
+          requirement:
+            importance === "critical" ? "required" : importance === "important" ? "preferred" : "learnable",
+          evidence_level: s["matched"] === true ? "demonstrated" : "not_found",
+          resume_section: "",
+        };
+      }
+      if (!("competency" in s)) {
+        s = { ...s, competency: s["name"], area: s["kind"] === "soft" ? "professional" : "technical" };
+      }
+      return s;
     }),
   };
 }
 
-/** A saved job match. `version` 1 = earlier found / not found method, 2 = evidence levels. */
+/** A saved job match. `version` 1 = found / not found, 2 = evidence levels, 3 = competencies and areas. */
 export const JobMatchStored = z.preprocess(
   upgradeLegacyMatch,
   JobMatchAI.extend({ version: z.number().default(1) }),
 );
 export type JobMatchResult = z.infer<typeof JobMatchStored>;
-export const MATCH_VERSION = 2;
+export const MATCH_VERSION = 3;
 
 export const RoadmapPlan = z.object({
   title: z.string(),
@@ -166,4 +177,11 @@ export const EVIDENCE_LABEL = {
   project: "Supported by project evidence",
   coursework: "Coursework or theory",
   not_found: "Not found in resume",
+} as const;
+
+export const AREA_LABEL = {
+  technical: "Technical skills",
+  fundamentals: "Computer science fundamentals",
+  practical: "Practical experience",
+  professional: "Professional skills",
 } as const;

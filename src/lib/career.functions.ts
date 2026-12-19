@@ -15,7 +15,7 @@ import {
   ResumeAnalysis,
   RoadmapPlan,
 } from "./schemas";
-import { computeInterviewScore, computeMatchScore } from "./scoring";
+import { cleanMatchSkills, computeInterviewScore, computeMatchScore } from "./scoring";
 
 export type SaveResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -60,8 +60,8 @@ async function runMatch(jobTitle: string, jobDescription: string, resumeText: st
     instructions: MATCH_INSTRUCTIONS,
     input: `JOB TITLE: ${jobTitle}\n\nJOB DESCRIPTION:\n${clip(jobDescription, 12000)}\n\nRESUME:\n${clip(resumeText, 20000)}`,
   });
-  // "not_found" skills carry no evidence, so the lists can never show evidence for an unscored skill.
-  const skills = result.skills.map((s) =>
+  // One entry per skill and one area per competency; "not_found" skills carry no evidence.
+  const skills = cleanMatchSkills(result.skills).map((s) =>
     s.evidence_level === "not_found" ? { ...s, resume_section: "", evidence: "" } : s,
   );
   return {

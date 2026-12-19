@@ -12,7 +12,7 @@ import {
 } from "@/components/app-bits";
 import { Button } from "@/components/ui/button";
 import { idSearch, matchesQuery, shortDate } from "@/lib/queries";
-import { REQUIREMENT_LABEL } from "@/lib/schemas";
+import { AREA_LABEL, REQUIREMENT_LABEL } from "@/lib/schemas";
 
 export const Route = createFileRoute("/_authenticated/gaps")({
   validateSearch: idSearch,
@@ -88,9 +88,10 @@ function GapsPage() {
                     <li key={s.name} className="py-3 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold">{s.name}</span>
-                        <Chip tone={s.kind === "technical" ? "default" : "warn"}>
-                          {s.kind === "technical" ? "Technical" : "Soft skill"}
-                        </Chip>
+                        <Chip tone={s.area === "professional" ? "warn" : "default"}>{AREA_LABEL[s.area]}</Chip>
+                        {s.competency !== s.name ? (
+                          <span className="text-xs text-muted-foreground">Part of {s.competency}</span>
+                        ) : null}
                       </div>
                       <p className="mt-1 text-sm text-muted-foreground">{s.advice}</p>
                     </li>

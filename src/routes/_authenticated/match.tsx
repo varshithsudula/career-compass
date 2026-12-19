@@ -23,7 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { matchJob, reanalyzeMatch } from "@/lib/career.functions";
 import { extractFileText } from "@/lib/pdf-text";
 import { idSearch, matchesQuery, resumesQuery, shortDate } from "@/lib/queries";
-import { EVIDENCE_LABEL, MATCH_VERSION, REQUIREMENT_LABEL } from "@/lib/schemas";
+import { AREA_LABEL, EVIDENCE_LABEL, MATCH_VERSION, REQUIREMENT_LABEL } from "@/lib/schemas";
 import { matchBreakdown } from "@/lib/scoring";
 
 export const Route = createFileRoute("/_authenticated/match")({
@@ -188,6 +188,12 @@ function MatchPage() {
                   Calculated from your resume{usedResume ? ` “${usedResume.file_name}”` : ""} and the job description
                   you entered on {shortDate(selected.created_at)}.
                 </p>
+                {breakdown && breakdown.coverage.required.total > 0 ? (
+                  <p className="mt-2 text-sm font-semibold">
+                    Required skills coverage: {breakdown.coverage.required.percent}% ·{" "}
+                    {breakdown.coverage.required.found} of {breakdown.coverage.required.total} found in your resume
+                  </p>
+                ) : null}
                 <p className="mt-2 text-sm leading-relaxed">{selected.result.summary}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button asChild>
@@ -212,29 +218,77 @@ function MatchPage() {
           </Panel>
           {selected.result.version < MATCH_VERSION ? (
             <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm">
-              This match was analyzed with the earlier method, which only recorded found or not found. Choose
-              Re-analyze to classify each skill by the kind of evidence in your resume and recalculate the score.
+              This match was analyzed with an earlier method, so each skill is counted on its own. Choose Re-analyze to
+              group related skills into competencies, count overlapping requirements once and recalculate the score.
             </p>
+          ) : null}
+          {breakdown ? (
+            <Panel title="Coverage and evidence quality">
+              <dl className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border bg-muted/50 p-4">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Overall match score
+                  </dt>
+                  <dd className="mt-1 font-display text-3xl font-extrabold">{selected.score}%</dd>
+                  <dd className="mt-1 text-sm text-muted-foreground">
+                    {breakdown.points} of {breakdown.maxPoints} points across {breakdown.competencies.length}{" "}
+                    competencies
+                  </dd>
+                </div>
+                <div className="rounded-xl border bg-muted/50 p-4">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Required skills coverage
+                  </dt>
+                  <dd className="mt-1 font-display text-3xl font-extrabold">
+                    {breakdown.coverage.required.total > 0 ? `${breakdown.coverage.required.percent}%` : "—"}
+                  </dd>
+                  <dd className="mt-1 text-sm text-muted-foreground">
+                    {breakdown.coverage.required.total > 0
+                      ? `${breakdown.coverage.required.found} of ${breakdown.coverage.required.total} required skills found in your resume`
+                      : "This job lists no required skills"}
+                  </dd>
+                </div>
+                <div className="rounded-xl border bg-muted/50 p-4">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Evidence quality
+                  </dt>
+                  <dd className="mt-1 font-display text-3xl font-extrabold">
+                    {breakdown.quality.found > 0 ? `${breakdown.quality.percent}%` : "—"}
+                  </dd>
+                  <dd className="mt-1 text-sm text-muted-foreground">
+                    Of {breakdown.quality.found} skills found: {breakdown.quality.demonstrated} explicitly
+                    demonstrated, {breakdown.quality.project} with project evidence, {breakdown.quality.coursework}{" "}
+                    coursework or theory
+                  </dd>
+                </div>
+              </dl>
+              <p className="mt-4 text-sm text-muted-foreground">
+                Coverage counts whether a skill appears in your resume at all ({breakdown.coverage.all.found} of{" "}
+                {breakdown.coverage.all.total} skills overall). Evidence quality rates how strong that proof is, for
+                the skills that were found. The match score combines both. It describes how well your resume shows
+                what this job asks for; it is not a prediction or a guarantee of being hired or selected.
+              </p>
+            </Panel>
           ) : null}
           {breakdown ? (
             <Panel title="How this score is calculated">
               <p className="text-sm text-muted-foreground">
-                We list every skill the job description asks for and look for it in every section of your resume. A
-                required skill is worth 3 points, a preferred one 2, and one that can be learned on the job 1. A skill
-                your resume explicitly demonstrates earns all of its points, one supported by project evidence 80%,
-                one mentioned only as coursework or theory 50%, and one not found in the resume 0. Your score is the
-                points earned divided by the points available.
+                We list every skill the job description asks for, look for it in every section of your resume, and
+                group related skills into competencies so overlapping requirements are counted once. A required
+                competency is worth 3 points, a preferred one 2, and one that can be learned on the job 1. Each skill
+                your resume explicitly demonstrates earns 100%, one supported by project evidence 80%, one mentioned
+                only as coursework or theory 50%, and one not found in the resume 0%. A competency earns the average
+                of its skills, rounded to one decimal. Your score is the points earned divided by the points
+                available.
               </p>
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-sm">
+                <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
                       <th className="py-2 pr-3 font-semibold">Category</th>
                       <th className="py-2 pr-3 font-semibold">Points each</th>
-                      <th className="py-2 pr-3 font-semibold">Demonstrated</th>
-                      <th className="py-2 pr-3 font-semibold">Project evidence</th>
-                      <th className="py-2 pr-3 font-semibold">Coursework</th>
-                      <th className="py-2 pr-3 font-semibold">Not found</th>
+                      <th className="py-2 pr-3 font-semibold">Competencies</th>
+                      <th className="py-2 pr-3 font-semibold">Skills found</th>
                       <th className="py-2 font-semibold">Points</th>
                     </tr>
                   </thead>
@@ -243,11 +297,11 @@ function MatchPage() {
                       <tr key={l.requirement} className="border-b last:border-0">
                         <td className="py-2 pr-3 font-medium">{REQUIREMENT_LABEL[l.requirement]}</td>
                         <td className="py-2 pr-3">{l.weight}</td>
-                        <td className="py-2 pr-3">{l.demonstrated}</td>
-                        <td className="py-2 pr-3">{l.project}</td>
-                        <td className="py-2 pr-3">{l.coursework}</td>
-                        <td className="py-2 pr-3">{l.notFound}</td>
-                        <td className="py-2">
+                        <td className="py-2 pr-3">{l.competencies}</td>
+                        <td className="py-2 pr-3">
+                          {l.found} of {l.skills}
+                        </td>
+                        <td className="py-2 whitespace-nowrap">
                           {l.points} of {l.maxPoints}
                         </td>
                       </tr>
@@ -258,12 +312,39 @@ function MatchPage() {
               <p className="mt-4 text-sm font-semibold">
                 {breakdown.points} ÷ {breakdown.maxPoints} points = {selected.score}%
               </p>
+              <h3 className="mt-6 text-sm font-bold">The same points by area</h3>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2 pr-3 font-semibold">Area</th>
+                      <th className="py-2 pr-3 font-semibold">Competencies</th>
+                      <th className="py-2 pr-3 font-semibold">Skills found</th>
+                      <th className="py-2 font-semibold">Points</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {breakdown.areas.map((a) => (
+                      <tr key={a.area} className="border-b last:border-0">
+                        <td className="py-2 pr-3 font-medium">{AREA_LABEL[a.area]}</td>
+                        <td className="py-2 pr-3">{a.competencies}</td>
+                        <td className="py-2 pr-3">
+                          {a.found} of {a.skills}
+                        </td>
+                        <td className="py-2 whitespace-nowrap">
+                          {a.points} of {a.maxPoints}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Panel>
           ) : null}
           {(["required", "preferred", "learnable"] as const).map((requirement) => {
-            const skills = selected.result.skills.filter((s) => s.requirement === requirement);
-            if (skills.length === 0) return null;
-            const found = skills.filter((s) => s.evidence_level !== "not_found");
+            const level = breakdown?.levels.find((l) => l.requirement === requirement);
+            const competencies = breakdown?.competencies.filter((c) => c.requirement === requirement) ?? [];
+            if (!level || competencies.length === 0) return null;
             const title =
               requirement === "required"
                 ? "Required skills"
@@ -271,40 +352,58 @@ function MatchPage() {
                   ? "Preferred skills"
                   : "Skills that can be learned on the job";
             return (
-              <Panel key={requirement} title={`${title} · ${found.length} of ${skills.length} found in your resume`}>
-                <ul className="space-y-3">
-                  {[...found, ...skills.filter((s) => s.evidence_level === "not_found")].map((s) => (
-                    <li key={s.name} className="flex items-start gap-2 text-sm">
-                      {s.evidence_level === "not_found" ? (
-                        <X className="mt-0.5 size-4 shrink-0 text-destructive" />
-                      ) : (
-                        <Check className="mt-0.5 size-4 shrink-0 text-success" />
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className="font-semibold">{s.name}</span>
-                        {s.evidence_level === "not_found" ? null : (
-                          <span className="block text-muted-foreground">
-                            {s.resume_section ? <span className="font-medium">{s.resume_section}: </span> : null}
-                            {s.evidence}
-                          </span>
-                        )}
-                      </span>
-                      <Chip
-                        tone={
-                          s.evidence_level === "demonstrated"
-                            ? "good"
-                            : s.evidence_level === "project"
-                              ? "default"
-                              : s.evidence_level === "coursework"
-                                ? "warn"
-                                : "bad"
-                        }
-                      >
-                        {EVIDENCE_LABEL[s.evidence_level]}
-                      </Chip>
-                    </li>
+              <Panel key={requirement} title={`${title} · ${level.found} of ${level.skills} found in your resume`}>
+                <div className="space-y-5">
+                  {competencies.map((c) => (
+                    <section key={c.key} aria-label={c.name}>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h3 className="min-w-0 font-bold">{c.name}</h3>
+                        <Chip>{AREA_LABEL[c.area]}</Chip>
+                        <span className="ml-auto whitespace-nowrap text-sm text-muted-foreground">
+                          {c.points} of {c.maxPoints} points
+                        </span>
+                      </div>
+                      <ul className="mt-3 space-y-3 border-l-2 pl-4">
+                        {[
+                          ...c.skills.filter((s) => s.evidence_level !== "not_found"),
+                          ...c.skills.filter((s) => s.evidence_level === "not_found"),
+                        ].map((s) => (
+                          <li key={s.name} className="flex flex-wrap items-start gap-2 text-sm sm:flex-nowrap">
+                            {s.evidence_level === "not_found" ? (
+                              <X className="mt-0.5 size-4 shrink-0 text-destructive" />
+                            ) : (
+                              <Check className="mt-0.5 size-4 shrink-0 text-success" />
+                            )}
+                            <span className="min-w-0 flex-1 basis-40">
+                              <span className="font-semibold">{s.name}</span>
+                              {s.evidence_level === "not_found" ? null : (
+                                <span className="block text-muted-foreground">
+                                  {s.resume_section ? <span className="font-medium">{s.resume_section}: </span> : null}
+                                  {s.evidence}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0">
+                              <Chip
+                                tone={
+                                  s.evidence_level === "demonstrated"
+                                    ? "good"
+                                    : s.evidence_level === "project"
+                                      ? "default"
+                                      : s.evidence_level === "coursework"
+                                        ? "warn"
+                                        : "bad"
+                                }
+                              >
+                                {EVIDENCE_LABEL[s.evidence_level]}
+                              </Chip>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
                   ))}
-                </ul>
+                </div>
               </Panel>
             );
           })}
